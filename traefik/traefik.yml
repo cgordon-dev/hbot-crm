@@ -1,0 +1,159 @@
+# Traefik Configuration - ClinicLead CRM
+# Static configuration for production deployment
+
+# =============================================================================
+# API & Dashboard Configuration
+# =============================================================================
+api:
+  dashboard: true
+  insecure: true  # Set to false in production with proper auth
+
+# =============================================================================
+# Entry Points Configuration
+# =============================================================================
+entryPoints:
+  web:
+    address: ":80"
+    http:
+      redirections:
+        entrypoint:
+          to: websecure
+          scheme: https
+          permanent: true
+
+  websecure:
+    address: ":443"
+    http:
+      tls:
+        options: default
+
+# =============================================================================
+# Certificate Resolvers
+# =============================================================================
+certificatesResolvers:
+  letsencrypt:
+    acme:
+      email: admin@example.com  # Override with ACME_EMAIL env var
+      storage: /letsencrypt/acme.json
+      tlsChallenge: {}
+      # Alternative: HTTP Challenge
+      # httpChallenge:
+      #   entryPoint: web
+
+# =============================================================================
+# TLS Configuration
+# =============================================================================
+tls:
+  options:
+    default:
+      sslProtocols:
+        - "TLSv1.2"
+        - "TLSv1.3"
+      cipherSuites:
+        - "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"
+        - "TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305"
+        - "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"
+        - "TLS_RSA_WITH_AES_256_GCM_SHA384"
+        - "TLS_RSA_WITH_AES_128_GCM_SHA256"
+
+# =============================================================================
+# Providers Configuration
+# =============================================================================
+providers:
+  docker:
+    endpoint: "unix:///var/run/docker.sock"
+    exposedByDefault: false
+    network: cliniclead
+
+  file:
+    filename: /etc/traefik/traefik.yml
+    watch: true
+
+# =============================================================================
+# Logging Configuration
+# =============================================================================
+log:
+  level: INFO
+  format: json
+
+accessLog:
+  format: json
+  fields:
+    headers:
+      defaultMode: drop
+      names:
+        User-Agent: keep
+        Authorization: drop
+        Content-Type: keep
+
+# =============================================================================
+# Metrics Configuration
+# =============================================================================
+metrics:
+  prometheus:
+    addEntryPointsLabels: true
+    addServicesLabels: true
+    addRoutersLabels: true
+
+# =============================================================================
+# Global Configuration
+# =============================================================================
+global:
+  checkNewVersion: false
+  sendAnonymousUsage: false
+
+# =============================================================================
+# Pilot Configuration (Traefik Cloud)
+# =============================================================================
+# pilot:
+#   token: "your-pilot-token"
+
+# =============================================================================
+# Security Headers Middleware
+# =============================================================================
+http:
+  middlewares:
+    security-headers:
+      headers:
+        accessControlAllowMethods:
+          - GET
+          - OPTIONS
+          - PUT
+          - POST
+          - DELETE
+        accessControlMaxAge: 100
+        hostsProxyHeaders:
+          - "X-Forwarded-Host"
+        frameDeny: true
+        contentTypeNosniff: true
+        browserXssFilter: true
+        forceSTSHeader: true
+        stsIncludeSubdomains: true
+        stsSeconds: 31536000
+        stsPreload: true
+        customRequestHeaders:
+          X-Forwarded-Proto: "https"
+
+    compress:
+      compress: {}
+
+    rate-limit:
+      rateLimit:
+        average: 100
+        burst: 200
+
+# =============================================================================
+# Router Configuration
+# =============================================================================
+  routers:
+    # Default catch-all for local development
+    catchall:
+      rule: "HostRegexp(`{host:.+}`)"
+      entryPoints:
+        - websecure
+      service: api@internal
+      tls:
+        certResolver: letsencrypt
+      middlewares:
+        - security-headers
+        - compress

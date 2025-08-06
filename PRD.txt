@@ -1,0 +1,169 @@
+Below is the full, self-contained Product Requirements Document (PRD)—now updated to include a built-in sales dashboard served from the same FastAPI service. Everything is formatted in Markdown so you can drop it straight into a repo, wiki, or DOC-as-code pipeline.
+
+⸻
+
+Executive Summary
+
+
+We will ship ClinicLead 1.0, a Docker-Compose stack that (1) ingests clinic data from authoritative and crowd-sourced feeds, (2) deduplicates, geocodes, and enriches each record, (3) scores every facility for hyperbaric-oxygen-therapy (HBOT) potential, and (4) pushes qualified leads into an on-prem SuiteCRM while exposing a real-time sales dashboard (FastAPI + Jinja + HTMX + SSE). All services run locally with a single docker compose up, meeting security and offline-deployment constraints. ￼ ￼ ￼
+
+⸻
+
+1  Purpose & Scope
+
+Hyperbaric-therapy vendors struggle to keep an up-to-date list of potential clinic customers. ClinicLead solves this by automating lead discovery, enrichment, and delivery into CRM. Success is defined by ≥ 95 % import accuracy, < 1 % duplicate rate, and ≥ 250 new HBOT-qualified leads per month. ￼
+
+⸻
+
+2  Users & Personas
+
+Persona	Pain Point	How ClinicLead Helps
+Inside Sales Rep	Manual prospecting	Fresh, HBOT-scored clinics automatically appear in SuiteCRM
+Marketing Ops	Duplicate / stale contact data	Normalised, deduped records + enrichment
+Data Engineer	Fragile scrapers	Containerised, CI-tested ETL jobs
+
+(Personas clarify why every feature exists and help drive prioritisation.)
+
+⸻
+
+3  Data-Source Strategy
+
+3.1  Primary Feeds
+
+Source	Access Method	Refresh	Licence
+NPPES NPI Registry	Bulk FTP CSV	Weekly	Public domain  ￼
+CMS Physician & Clinic Compare	HTTPS CSV	Monthly	Public  ￼
+State Open-Data Portals (e.g., CA licensed facilities)	HTTPS CSV/JSON	Quarterly	Open (varies)  ￼
+OpenStreetMap (healthcare=clinic)	Overpass API	Daily	ODbL  ￼
+Yelp Fusion API	REST JSON	Daily	Free tier (rate-limited)  ￼
+Google Places API	REST JSON	Daily	Usage based  ￼
+UHMS Accredited HBOT Centres	CSV / Manual	Quarterly	Member permission  ￼
+SAMHSA FindTreatment.gov	HTTPS CSV	Monthly	Public  ￼
+
+3.2  Enrichment & Scoring
+	•	Taxonomy filters: NPPES code 208D00000X (Hyperbaric Medicine).
+	•	Keyword scan: NLP over Yelp/Google reviews (“hyperbaric”, “HBOT”, “oxygen therapy”).
+	•	Proximity: Distance to tertiary hospitals via OSM geodata. ￼
+
+⸻
+
+4  Functional Requirements
+
+4.1  Ingestion Layer
+	•	Connectors per source with incremental-update checksums.
+	•	Celery workers stream files into Postgres staging tables.
+
+4.2  Processing Layer
+	•	Address normalisation via libpostal; geocoding via Nominatim.
+	•	Fuzzy entity-resolution on name + ZIP + phone.
+	•	Rule-based HBOT scoring (ML model in v2).
+
+4.3  CRM Sync
+	•	Map Clinic → Accounts, contacts → Contacts, hbot_score → custom field.
+	•	Upsert through SuiteCRM REST; fall back to CSV import if API unreachable. ￼
+
+4.4  Public API (FastAPI)
+
+Route	Verb	Purpose
+/ingest/{source}	POST	Trigger ETL job
+/leads	GET	Paginated list
+/leads/{id}	PUT	Manual corrections
+/healthz	GET	Readiness probe
+
+4.5  Sales Dashboard
+	•	UI stack: Jinja templates + HTMX for partial updates; Chart.js for visuals. ￼
+	•	Real-time feed: /sse/leads endpoint streams new qualified leads via Server-Sent Events; EventSource updates badges without a full reload. ￼
+	•	Admin grid: Fast CRUD views using fastapi-admin for non-dev staff. ￼
+	•	Embedded analytics: Optional iframe panels that render Grafana dashboards inside the page (Grafana allow_embedding flag enabled). ￼
+
+4.6  Observability
+	•	Automatic tracing with OpenTelemetry FastAPI instrumentation → OTEL Collector → Prometheus / Grafana. ￼
+
+⸻
+
+5  Non-Functional Requirements
+	•	Local-first: Entire system deploys via docker compose up; no external SaaS. ￼
+	•	Security: TLS termination via Traefik; secrets in .env.
+	•	Performance: Process full NPPES (~8 GB) in < 2 h on 4 C / 8 GB machine.
+	•	UX latency: Dashboard metrics refresh ≤ 3 s after DB commit (P95).
+
+⸻
+
+6  System Architecture
+
+Service	Image	Port	Notes
+api	cliniclead-fastapi	8000	API + dashboard
+worker	same image w/ Celery	–	ETL tasks
+postgres	postgres:16-alpine	5432	Primary DB
+redis	redis:7-alpine	6379	Celery broker
+suitecrm	bitnami/suitecrm:latest	8080	Local CRM  ￼
+prometheus	prom/prometheus	9090	Metrics
+grafana	grafana/grafana	3000	Dashboards
+otel-collector	otel/opentelemetry-collector	4317	Traces
+
+Architecture pattern validated by community FastAPI + Postgres + Redis Compose examples. ￼
+
+⸻
+
+7  Data Model (PostgreSQL)
+
+CREATE TABLE clinics (
+  id           SERIAL PRIMARY KEY,
+  npi          VARCHAR(20),
+  name         TEXT,
+  address      TEXT,
+  city         TEXT,
+  state        CHAR(2),
+  zip          VARCHAR(10),
+  phone        VARCHAR(20),
+  latitude     DOUBLE PRECISION,
+  longitude    DOUBLE PRECISION,
+  taxonomy     TEXT[],
+  hbot_score   INT,
+  source_ids   JSONB,
+  created_at   TIMESTAMPTZ DEFAULT now(),
+  updated_at   TIMESTAMPTZ
+);
+
+Auxiliary tables hold Yelp reviews, Google ratings, and ETL task logs.
+
+⸻
+
+8  Milestones & Timeline (6 Weeks)
+
+Week	Deliverables
+1	Repo bootstrap, CI pipeline, FastAPI skeleton
+2	NPPES & CMS connectors, Postgres schema, initial Compose
+3	OSM & Yelp connectors, entity-resolution logic, dashboard scaffolding
+4	HBOT scoring MVP, SuiteCRM sync, SSE endpoint
+5	Grafana embedding, RBAC, unit + integration tests
+6	UAT with sales, docs, v1.0 release
+
+
+⸻
+
+9  KPIs
+	•	Lead creation latency < 24 h
+	•	HBOT lead precision ≥ 80 % (manual audit)
+	•	Pipeline uptime ≥ 99 %
+
+⸻
+
+10  Risks & Mitigations
+
+Risk	Impact	Mitigation
+API rate limits (Yelp/Google)	Data gaps	Caching + exponential back-off; purchase higher tier if needed
+Licence conflicts	Legal exposure	Persist licence metadata per record; omit restricted fields
+SuiteCRM schema drift	Sync failures	Contract tests against staging CRM before deploy
+
+
+⸻
+
+11  Open Questions
+	1.	Should the dashboard remain server-rendered (HTMX) or migrate to a full SPA once requirements stabilise?
+	2.	Do sales teams need call-prep enrichment (e.g., LinkedIn scrape) in MVP?
+	3.	Should live lead notifications also post to Slack/MS Teams, or remain in-app only?
+
+⸻
+
+End of PRD – ready for peer review and sprint planning.

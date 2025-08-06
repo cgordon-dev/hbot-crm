@@ -1,0 +1,450 @@
+{% extends "base/layout.html" %}
+
+{% block title %}Leads - ClinicLead CRM{% endblock %}
+
+{% block meta_description %}Manage and track all your healthcare clinic leads with advanced filtering, HBOT scoring, and CRM integration{% endblock %}
+
+{% block extra_css %}
+<style>
+.lead-card {
+    transition: all 0.2s ease;
+    border-left: 4px solid var(--color-border);
+}
+.lead-card:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-md);
+}
+.lead-card.hbot-high { border-left-color: var(--color-success); }
+.lead-card.hbot-medium { border-left-color: var(--color-warning); }
+.lead-card.hbot-low { border-left-color: var(--color-info); }
+.lead-card.hbot-very-low { border-left-color: var(--color-error); }
+
+.filter-panel {
+    background: var(--color-surface-elevated);
+    border-right: 1px solid var(--color-border);
+    transition: transform 0.3s ease;
+}
+
+.filter-panel.collapsed {
+    transform: translateX(-100%);
+}
+
+.score-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--radius-full);
+    font-size: var(--font-size-xs);
+    font-weight: 500;
+}
+
+.score-high { background: rgba(0, 184, 148, 0.1); color: var(--color-success); }
+.score-medium { background: rgba(253, 203, 110, 0.1); color: var(--color-warning); }
+.score-low { background: rgba(116, 185, 255, 0.1); color: var(--color-info); }
+.score-very-low { background: rgba(232, 67, 147, 0.1); color: var(--color-error); }
+
+.search-highlight {
+    background-color: yellow;
+    font-weight: bold;
+}
+
+@media (max-width: 768px) {
+    .filter-panel {
+        position: fixed;
+        top: 0;
+        left: 0;
+        height: 100vh;
+        z-index: 40;
+        width: 300px;
+    }
+    
+    .filter-panel.collapsed {
+        transform: translateX(-100%);
+    }
+}
+</style>
+{% endblock %}
+
+{% block breadcrumb %}
+{% set breadcrumbs = [
+    {"title": "Dashboard", "url": "/dashboard"},
+    {"title": "Leads", "url": None}
+] %}
+{{ super() }}
+{% endblock %}
+
+{% block content %}
+<div class="min-h-screen bg-gray-50">
+    <!-- Mobile filter overlay -->
+    <div id="filter-overlay" class="fixed inset-0 bg-black bg-opacity-50 z-30 hidden md:hidden"></div>
+    
+    <div class="flex">
+        <!-- Filter Sidebar -->
+        <aside id="filter-panel" class="filter-panel w-80 min-h-screen p-6 collapsed md:transform-none md:relative md:z-auto">
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-lg font-semibold text-gray-900">Filters</h2>
+                <button id="close-filters" class="md:hidden p-2 text-gray-400 hover:text-gray-600 rounded-lg">
+                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+            
+            <form id="filter-form" class="space-y-6"
+                  hx-get="/api/v1/leads/filter"
+                  hx-target="#leads-container"
+                  hx-trigger="submit, change delay:500ms"
+                  hx-indicator="#filter-loading">
+                
+                <!-- Search -->
+                <div class="form-group">
+                    <label for="search" class="form-label">Search</label>
+                    <div class="relative">
+                        <input type="text" 
+                               id="search" 
+                               name="search" 
+                               class="form-input pl-10"
+                               placeholder="Search by name, email, or clinic..."
+                               value="{{ filters.search or '' }}"
+                               autocomplete="off">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <svg class="h-4 w-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                            </svg>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- HBOT Score Range -->
+                <div class="form-group">
+                    <label for="hbot-score" class="form-label">HBOT Score Range</label>
+                    <select id="hbot-score" name="hbot_score" class="form-select">
+                        <option value="">All Scores</option>
+                        <option value="high" {{ 'selected' if filters.hbot_score == 'high' }}>High (80-100)</option>
+                        <option value="medium" {{ 'selected' if filters.hbot_score == 'medium' }}>Medium (60-79)</option>
+                        <option value="low" {{ 'selected' if filters.hbot_score == 'low' }}>Low (40-59)</option>
+                        <option value="very-low" {{ 'selected' if filters.hbot_score == 'very-low' }}>Very Low (0-39)</option>
+                    </select>
+                </div>
+                
+                <!-- Status -->
+                <div class="form-group">
+                    <label for="status" class="form-label">Status</label>
+                    <select id="status" name="status" class="form-select">
+                        <option value="">All Statuses</option>
+                        <option value="new" {{ 'selected' if filters.status == 'new' }}>New</option>
+                        <option value="contacted" {{ 'selected' if filters.status == 'contacted' }}>Contacted</option>
+                        <option value="qualified" {{ 'selected' if filters.status == 'qualified' }}>Qualified</option>
+                        <option value="converted" {{ 'selected' if filters.status == 'converted' }}>Converted</option>
+                        <option value="lost" {{ 'selected' if filters.status == 'lost' }}>Lost</option>
+                    </select>
+                </div>
+                
+                <!-- State/Location -->
+                <div class="form-group">
+                    <label for="state" class="form-label">State</label>
+                    <select id="state" name="state" class="form-select">
+                        <option value="">All States</option>
+                        {% for state in available_states or [] %}
+                        <option value="{{ state.code }}" {{ 'selected' if filters.state == state.code }}>
+                            {{ state.name }} ({{ state.count }})
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                
+                <!-- Date Range -->
+                <div class="form-group">
+                    <label class="form-label">Date Added</label>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <input type="date" 
+                                   id="date-from" 
+                                   name="date_from" 
+                                   class="form-input"
+                                   value="{{ filters.date_from or '' }}">
+                        </div>
+                        <div>
+                            <input type="date" 
+                                   id="date-to" 
+                                   name="date_to" 
+                                   class="form-input"
+                                   value="{{ filters.date_to or '' }}">
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- CRM Status -->
+                <div class="form-group">
+                    <label for="crm-status" class="form-label">CRM Status</label>
+                    <select id="crm-status" name="crm_status" class="form-select">
+                        <option value="">All</option>
+                        <option value="synced" {{ 'selected' if filters.crm_status == 'synced' }}>Synced</option>
+                        <option value="pending" {{ 'selected' if filters.crm_status == 'pending' }}>Pending Sync</option>
+                        <option value="error" {{ 'selected' if filters.crm_status == 'error' }}>Sync Error</option>
+                    </select>
+                </div>
+                
+                <!-- Advanced Filters Toggle -->
+                <div class="form-group">
+                    <button type="button" 
+                            id="advanced-toggle"
+                            class="flex items-center gap-2 text-sm text-blue-600 hover:text-blue-800"
+                            onclick="toggleAdvancedFilters()">
+                        <span>Advanced Filters</span>
+                        <svg class="h-4 w-4 transform transition-transform" id="advanced-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                        </svg>
+                    </button>
+                    
+                    <div id="advanced-filters" class="hidden mt-4 space-y-4">
+                        <div class="form-group">
+                            <label for="specialty" class="form-label">Specialty</label>
+                            <select id="specialty" name="specialty" class="form-select">
+                                <option value="">All Specialties</option>
+                                {% for specialty in available_specialties or [] %}
+                                <option value="{{ specialty.code }}" {{ 'selected' if filters.specialty == specialty.code }}>
+                                    {{ specialty.name }}
+                                </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label for="clinic-size" class="form-label">Estimated Clinic Size</label>
+                            <select id="clinic-size" name="clinic_size" class="form-select">
+                                <option value="">Any Size</option>
+                                <option value="small" {{ 'selected' if filters.clinic_size == 'small' }}>Small (1-5 practitioners)</option>
+                                <option value="medium" {{ 'selected' if filters.clinic_size == 'medium' }}>Medium (6-20 practitioners)</option>
+                                <option value="large" {{ 'selected' if filters.clinic_size == 'large' }}>Large (21+ practitioners)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Filter Actions -->
+                <div class="flex gap-3">
+                    <button type="submit" class="btn btn-primary flex-1">
+                        <div id="filter-loading" class="loading htmx-indicator mr-2"></div>
+                        Apply Filters
+                    </button>
+                    <button type="button" 
+                            onclick="clearFilters()"
+                            class="btn btn-outline">
+                        Clear
+                    </button>
+                </div>
+            </form>
+        </aside>
+        
+        <!-- Main Content -->
+        <main class="flex-1 min-h-screen">
+            <!-- Header -->
+            <div class="bg-white border-b border-gray-200 px-6 py-4">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                    <div class="flex items-center gap-4">
+                        <button id="toggle-filters" 
+                                class="md:hidden p-2 text-gray-400 hover:text-gray-600 rounded-lg">
+                            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+                            </svg>
+                        </button>
+                        <div>
+                            <h1 class="text-2xl font-bold text-gray-900">Leads</h1>
+                            <p class="text-sm text-gray-600" id="results-count">
+                                Showing {{ pagination.total if pagination else 0 }} leads
+                            </p>
+                        </div>
+                    </div>
+                    
+                    <div class="flex items-center gap-3">
+                        <!-- View Toggle -->
+                        <div class="flex bg-gray-100 rounded-lg p-1">
+                            <button type="button" 
+                                    id="grid-view"
+                                    class="px-3 py-1 rounded-md text-sm font-medium transition-colors"
+                                    onclick="setView('grid')">
+                                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+                                </svg>
+                            </button>
+                            <button type="button" 
+                                    id="table-view"
+                                    class="px-3 py-1 rounded-md text-sm font-medium transition-colors"
+                                    onclick="setView('table')">
+                                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16" />
+                                </svg>
+                            </button>
+                        </div>
+                        
+                        <!-- Sort -->
+                        <select id="sort-by" 
+                                name="sort" 
+                                class="form-select text-sm"
+                                hx-get="/api/v1/leads/filter"
+                                hx-target="#leads-container"
+                                hx-include="#filter-form"
+                                hx-trigger="change">
+                            <option value="created_desc" {{ 'selected' if sort == 'created_desc' }}>Newest First</option>
+                            <option value="created_asc" {{ 'selected' if sort == 'created_asc' }}>Oldest First</option>
+                            <option value="score_desc" {{ 'selected' if sort == 'score_desc' }}>Highest Score</option>
+                            <option value="score_asc" {{ 'selected' if sort == 'score_asc' }}>Lowest Score</option>
+                            <option value="name_asc" {{ 'selected' if sort == 'name_asc' }}>Name A-Z</option>
+                            <option value="name_desc" {{ 'selected' if sort == 'name_desc' }}>Name Z-A</option>
+                        </select>
+                        
+                        <!-- Export -->
+                        <div class="relative" x-data="{ open: false }">
+                            <button type="button"
+                                    class="btn btn-outline btn-sm"
+                                    @click="open = !open">
+                                <svg class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-4-4m4 4l4-4m3-6L9 2l-6 2v13l6 2 6-2z" />
+                                </svg>
+                                Export
+                            </button>
+                            
+                            <div x-show="open"
+                                 x-transition
+                                 @click.away="open = false"
+                                 class="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-20">
+                                <a href="/api/v1/leads/export?format=csv" 
+                                   class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                                   @click="open = false">Export as CSV</a>
+                                <a href="/api/v1/leads/export?format=xlsx" 
+                                   class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                                   @click="open = false">Export as Excel</a>
+                                <a href="/api/v1/leads/export?format=pdf" 
+                                   class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                                   @click="open = false">Export as PDF</a>
+                            </div>
+                        </div>
+                        
+                        <!-- Add Lead -->
+                        <a href="/leads/new" class="btn btn-primary btn-sm">
+                            <svg class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                            </svg>
+                            Add Lead
+                        </a>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Leads Container -->
+            <div id="leads-container" class="p-6">
+                {% include 'leads/partials/leads_grid.html' %}
+            </div>
+        </main>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// View management
+let currentView = localStorage.getItem('leads-view') || 'grid';
+
+function setView(view) {
+    currentView = view;
+    localStorage.setItem('leads-view', view);
+    
+    // Update button states
+    document.getElementById('grid-view').classList.toggle('bg-white text-gray-900 shadow-sm', view === 'grid');
+    document.getElementById('grid-view').classList.toggle('text-gray-600 hover:text-gray-900', view !== 'grid');
+    document.getElementById('table-view').classList.toggle('bg-white text-gray-900 shadow-sm', view === 'table');
+    document.getElementById('table-view').classList.toggle('text-gray-600 hover:text-gray-900', view !== 'table');
+    
+    // Reload content with new view
+    htmx.ajax('GET', `/api/v1/leads/filter?view=${view}`, {
+        target: '#leads-container',
+        source: '#filter-form'
+    });
+}
+
+// Initialize view
+document.addEventListener('DOMContentLoaded', function() {
+    setView(currentView);
+});
+
+// Filter panel management
+const filterPanel = document.getElementById('filter-panel');
+const filterOverlay = document.getElementById('filter-overlay');
+const toggleFilters = document.getElementById('toggle-filters');
+const closeFilters = document.getElementById('close-filters');
+
+function showFilters() {
+    filterPanel.classList.remove('collapsed');
+    filterOverlay.classList.remove('hidden');
+}
+
+function hideFilters() {
+    filterPanel.classList.add('collapsed');
+    filterOverlay.classList.add('hidden');
+}
+
+toggleFilters.addEventListener('click', showFilters);
+closeFilters.addEventListener('click', hideFilters);
+filterOverlay.addEventListener('click', hideFilters);
+
+// Advanced filters toggle
+function toggleAdvancedFilters() {
+    const advancedFilters = document.getElementById('advanced-filters');
+    const advancedIcon = document.getElementById('advanced-icon');
+    
+    advancedFilters.classList.toggle('hidden');
+    advancedIcon.classList.toggle('rotate-180');
+}
+
+// Clear filters
+function clearFilters() {
+    const form = document.getElementById('filter-form');
+    form.reset();
+    htmx.trigger(form, 'submit');
+}
+
+// Handle HTMX updates
+document.body.addEventListener('htmx:afterRequest', function(evt) {
+    if (evt.detail.target.id === 'leads-container') {
+        // Update results count
+        const newCount = evt.detail.xhr.getResponseHeader('X-Total-Count');
+        if (newCount) {
+            document.getElementById('results-count').textContent = `Showing ${newCount} leads`;
+        }
+    }
+});
+
+// Bulk actions
+function toggleSelectAll() {
+    const checkboxes = document.querySelectorAll('input[name="selected_leads"]');
+    const selectAll = document.getElementById('select-all');
+    
+    checkboxes.forEach(checkbox => {
+        checkbox.checked = selectAll.checked;
+    });
+    
+    updateBulkActions();
+}
+
+function updateBulkActions() {
+    const selected = document.querySelectorAll('input[name="selected_leads"]:checked');
+    const bulkActions = document.getElementById('bulk-actions');
+    
+    if (selected.length > 0) {
+        bulkActions.classList.remove('hidden');
+        bulkActions.querySelector('.selected-count').textContent = selected.length;
+    } else {
+        bulkActions.classList.add('hidden');
+    }
+}
+
+// Add event listeners for checkboxes
+document.addEventListener('change', function(e) {
+    if (e.target.name === 'selected_leads') {
+        updateBulkActions();
+    }
+});
+</script>
+{% endblock %}

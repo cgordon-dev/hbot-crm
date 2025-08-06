@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ClinicLead CRM - Real-time Events Demo</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f8f9fa;
+        }
+        
+        .header {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        
+        .status-bar {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        
+        .sse-status {
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+        
+        .status-connected {
+            background: #d4edda;
+            color: #155724;
+        }
+        
+        .status-disconnected {
+            background: #f8d7da;
+            color: #721c24;
+        }
+        
+        .status-reconnecting {
+            background: #fff3cd;
+            color: #856404;
+        }
+        
+        .controls {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+        
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        
+        button:hover {
+            background: #0056b3;
+        }
+        
+        button:disabled {
+            background: #6c757d;
+            cursor: not-allowed;
+        }
+        
+        .dashboard {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+        
+        .widget {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        .widget h3 {
+            margin-top: 0;
+            margin-bottom: 15px;
+            color: #495057;
+        }
+        
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 15px;
+        }
+        
+        .kpi-item {
+            text-align: center;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 6px;
+        }
+        
+        .kpi-value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #007bff;
+            margin-bottom: 5px;
+        }
+        
+        .kpi-value.kpi-updated {
+            animation: highlight 1s ease;
+        }
+        
+        @keyframes highlight {
+            0% { background-color: #ffeaa7; }
+            100% { background-color: transparent; }
+        }
+        
+        .kpi-label {
+            font-size: 12px;
+            color: #6c757d;
+            text-transform: uppercase;
+            font-weight: 600;
+        }
+        
+        .kpi-trend {
+            font-size: 10px;
+            margin-top: 3px;
+        }
+        
+        .trend-up { color: #28a745; }
+        .trend-down { color: #dc3545; }
+        .trend-stable { color: #6c757d; }
+        
+        .event-log {
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            max-height: 500px;
+            overflow-y: auto;
+        }
+        
+        .event-log-header {
+            padding: 15px 20px;
+            border-bottom: 1px solid #dee2e6;
+            background: #f8f9fa;
+            border-radius: 8px 8px 0 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .event-log-body {
+            padding: 10px 0;
+        }
+        
+        .event-item {
+            padding: 10px 20px;
+            border-bottom: 1px solid #f1f3f4;
+            font-family: monospace;
+            font-size: 13px;
+        }
+        
+        .event-item:last-child {
+            border-bottom: none;
+        }
+        
+        .event-timestamp {
+            color: #6c757d;
+            margin-right: 10px;
+        }
+        
+        .event-type {
+            font-weight: bold;
+            color: #007bff;
+            margin-right: 10px;
+        }
+        
+        .event-data {
+            color: #495057;
+        }
+        
+        .alert-container {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 1000;
+            width: 350px;
+        }
+        
+        .alert {
+            background: white;
+            border-left: 4px solid #007bff;
+            border-radius: 4px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            margin-bottom: 10px;
+            animation: slideIn 0.3s ease;
+        }
+        
+        .alert-info { border-left-color: #17a2b8; }
+        .alert-warning { border-left-color: #ffc107; }
+        .alert-error { border-left-color: #dc3545; }
+        .alert-critical { border-left-color: #dc3545; background: #fff5f5; }
+        
+        @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        
+        .alert-header {
+            padding: 12px 15px;
+            display: flex;
+            justify-content: between;
+            align-items: center;
+            border-bottom: 1px solid #dee2e6;
+        }
+        
+        .alert-close {
+            background: none;
+            border: none;
+            font-size: 18px;
+            cursor: pointer;
+            padding: 0;
+            margin-left: auto;
+        }
+        
+        .alert-body {
+            padding: 12px 15px;
+            font-size: 14px;
+        }
+        
+        .stats-panel {
+            font-size: 12px;
+            color: #6c757d;
+        }
+        
+        .lead-updates {
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        
+        .lead-item {
+            padding: 10px;
+            border-bottom: 1px solid #f1f3f4;
+            font-size: 13px;
+        }
+        
+        .lead-item.updated {
+            background: #fff3cd;
+            animation: fade 2s ease;
+        }
+        
+        @keyframes fade {
+            from { background: #fff3cd; }
+            to { background: white; }
+        }
+        
+        .lead-name {
+            font-weight: bold;
+            color: #495057;
+        }
+        
+        .lead-score {
+            color: #007bff;
+            font-weight: bold;
+        }
+        
+        .lead-score.score-updated {
+            animation: highlight 2s ease;
+        }
+        
+        .lead-score.score-increased {
+            color: #28a745;
+        }
+        
+        .lead-score.score-decreased {
+            color: #dc3545;
+        }
+        
+        .score-tooltip {
+            position: absolute;
+            background: #333;
+            color: white;
+            padding: 8px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            z-index: 1000;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+        }
+        
+        .score-tooltip::after {
+            content: '';
+            position: absolute;
+            top: -5px;
+            left: 50%;
+            transform: translateX(-50%);
+            border: 5px solid transparent;
+            border-bottom-color: #333;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>ClinicLead CRM - Real-time Events Demo</h1>
+        <p>This page demonstrates the real-time event system with Server-Sent Events (SSE).</p>
+    </div>
+    
+    <div class="status-bar">
+        <span id="sse-status" class="sse-status status-disconnected">disconnected</span>
+        <div class="controls">
+            <button id="connect-btn" onclick="connectSSE()">Connect</button>
+            <button id="disconnect-btn" onclick="disconnectSSE()" disabled>Disconnect</button>
+            <button id="test-event-btn" onclick="sendTestEvent()">Send Test Event</button>
+            <button id="clear-log-btn" onclick="clearEventLog()">Clear Log</button>
+        </div>
+        <div class="stats-panel">
+            <span id="event-count">Events: 0</span> | 
+            <span id="connection-time">Connected: --</span>
+        </div>
+    </div>
+    
+    <div class="dashboard">
+        <div class="widget">
+            <h3>Key Performance Indicators</h3>
+            <div class="kpi-grid">
+                <div class="kpi-item" data-kpi="leads_count">
+                    <div class="kpi-value">--</div>
+                    <div class="kpi-label">Total Leads</div>
+                    <div class="kpi-trend"></div>
+                </div>
+                <div class="kpi-item" data-kpi="leads_today">
+                    <div class="kpi-value">--</div>
+                    <div class="kpi-label">Leads Today</div>
+                    <div class="kpi-trend"></div>
+                </div>
+                <div class="kpi-item" data-kpi="average_hbot_score">
+                    <div class="kpi-value">--</div>
+                    <div class="kpi-label">Avg HBOT Score</div>
+                    <div class="kpi-trend"></div>
+                </div>
+                <div class="kpi-item" data-kpi="high_tier_leads">
+                    <div class="kpi-value">--</div>
+                    <div class="kpi-label">High Tier Leads</div>
+                    <div class="kpi-trend"></div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="widget">
+            <h3>Recent Lead Updates</h3>
+            <div class="lead-updates" id="lead-updates">
+                <div class="lead-item">
+                    <div class="lead-name">No recent updates</div>
+                    <div>Connect to SSE to see real-time lead updates</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="event-log">
+        <div class="event-log-header">
+            <h3>Real-time Event Log</h3>
+            <button onclick="clearEventLog()">Clear</button>
+        </div>
+        <div class="event-log-body" id="event-log">
+            <div class="event-item">
+                <span class="event-timestamp">--:--:--</span>
+                <span class="event-type">SYSTEM</span>
+                <span class="event-data">SSE client initialized. Click Connect to start receiving events.</span>
+            </div>
+        </div>
+    </div>
+    
+    <div id="alert-container" class="alert-container"></div>
+    
+    <!-- SSE Client Configuration -->
+    <script>
+        window.sseConfig = {
+            baseUrl: '/api/v1/realtime',
+            debugMode: true,
+            autoConnect: false,
+            subscriptionFilters: [
+                'lead:lead_created',
+                'lead:lead_updated',
+                'lead:hbot_score_updated',
+                'dashboard:kpi_updated',
+                'system:test_event'
+            ]
+        };
+    </script>
+    
+    <!-- Load SSE Client -->
+    <script src="/static/js/sse-client.js"></script>
+    
+    <script>
+        let sseClient = null;
+        let eventCount = 0;
+        let connectionStartTime = null;
+        
+        function connectSSE() {
+            if (sseClient) {
+                sseClient.disconnect();
+            }
+            
+            sseClient = new SSEClient(window.sseConfig);
+            
+            // Connection event handlers
+            sseClient.onConnectionChange((status, data) => {
+                updateConnectionStatus(status);
+                if (status === 'connected') {
+                    connectionStartTime = Date.now();
+                    updateConnectionTime();
+                }
+                logEvent('CONNECTION', `Status: ${status}`, data);
+            });
+            
+            // Error handlers
+            sseClient.onError((errorType, data) => {
+                logEvent('ERROR', `${errorType}`, data);
+            });
+            
+            // Event handlers
+            sseClient.on('lead_created', handleLeadCreated);
+            sseClient.on('lead_updated', handleLeadUpdated);
+            sseClient.on('hbot_score_updated', handleScoreUpdated);
+            sseClient.on('kpi_updated', handleKPIUpdated);
+            sseClient.on('test_event', handleTestEvent);
+            sseClient.on('alert_created', handleAlert);
+            
+            sseClient.connect();
+            
+            document.getElementById('connect-btn').disabled = true;
+            document.getElementById('disconnect-btn').disabled = false;
+        }
+        
+        function disconnectSSE() {
+            if (sseClient) {
+                sseClient.disconnect();
+                sseClient = null;
+            }
+            
+            updateConnectionStatus('disconnected');
+            connectionStartTime = null;
+            updateConnectionTime();
+            
+            document.getElementById('connect-btn').disabled = false;
+            document.getElementById('disconnect-btn').disabled = true;
+            
+            logEvent('CONNECTION', 'Manually disconnected', {});
+        }
+        
+        function sendTestEvent() {
+            if (!sseClient || !sseClient.isConnected) {
+                alert('Please connect to SSE first');
+                return;
+            }
+            
+            fetch('/api/v1/realtime/test-event', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                },
+                body: new URLSearchParams({
+                    event_type: 'test_event',
+                    message: `Test event sent at ${new Date().toISOString()}`
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                console.log('Test event sent:', data);
+            })
+            .catch(error => {
+                console.error('Error sending test event:', error);
+                alert('Failed to send test event');
+            });
+        }
+        
+        function clearEventLog() {
+            document.getElementById('event-log').innerHTML = '';
+            eventCount = 0;
+            updateEventCount();
+        }
+        
+        function updateConnectionStatus(status) {
+            const statusElement = document.getElementById('sse-status');
+            statusElement.textContent = status;
+            statusElement.className = `sse-status status-${status}`;
+        }
+        
+        function updateEventCount() {
+            document.getElementById('event-count').textContent = `Events: ${eventCount}`;
+        }
+        
+        function updateConnectionTime() {
+            const element = document.getElementById('connection-time');
+            if (connectionStartTime) {
+                const duration = Math.floor((Date.now() - connectionStartTime) / 1000);
+                const minutes = Math.floor(duration / 60);
+                const seconds = duration % 60;
+                element.textContent = `Connected: ${minutes}:${seconds.toString().padStart(2, '0')}`;
+            } else {
+                element.textContent = 'Connected: --';
+            }
+        }
+        
+        function logEvent(type, message, data) {
+            eventCount++;
+            updateEventCount();
+            
+            const timestamp = new Date().toLocaleTimeString();
+            const eventLog = document.getElementById('event-log');
+            
+            const eventItem = document.createElement('div');
+            eventItem.className = 'event-item';
+            
+            const dataStr = data ? JSON.stringify(data, null, 2) : '';
+            eventItem.innerHTML = `
+                <span class="event-timestamp">${timestamp}</span>
+                <span class="event-type">${type}</span>
+                <span class="event-data">${message} ${dataStr}</span>
+            `;
+            
+            eventLog.appendChild(eventItem);
+            eventLog.scrollTop = eventLog.scrollHeight;
+            
+            // Limit log size
+            if (eventLog.children.length > 100) {
+                eventLog.removeChild(eventLog.firstChild);
+            }
+        }
+        
+        function handleLeadCreated(data, event) {
+            logEvent('LEAD_CREATED', `New lead: ${data.lead_data?.name || 'Unknown'}`, data);
+            
+            // Update lead list
+            addLeadToUpdates({
+                id: data.lead_id,
+                name: data.lead_data?.name || 'Unknown Lead',
+                email: data.lead_data?.email || '',
+                hbot_score: data.lead_data?.hbot_score || 0,
+                status: data.lead_data?.status || 'new'
+            });
+        }
+        
+        function handleLeadUpdated(data, event) {
+            logEvent('LEAD_UPDATED', `Lead updated: ${data.lead_id}`, data);
+            
+            // Update existing lead in the list if visible
+            updateLeadInList(data.lead_id, data.changes);
+        }
+        
+        function handleScoreUpdated(data, event) {
+            logEvent('SCORE_UPDATED', `Score updated for lead ${data.lead_id}: ${data.new_score}`, data);
+            
+            // Update lead score in the list
+            updateLeadScore(data.lead_id, data.old_score, data.new_score, data.score_breakdown);
+        }
+        
+        function handleKPIUpdated(data, event) {
+            logEvent('KPI_UPDATED', `KPI ${data.kpi_type}: ${data.current_value}`, data);
+            
+            // Update KPI display
+            updateKPIDisplay(data.kpi_type, data.current_value, data.trend, data.change_percentage);
+        }
+        
+        function handleTestEvent(data, event) {
+            logEvent('TEST_EVENT', data.message || 'Test event received', data);
+            
+            // Show a temporary notification
+            showNotification('info', 'Test Event', data.message || 'Test event received');
+        }
+        
+        function handleAlert(data, event) {
+            logEvent('ALERT', `${data.severity.toUpperCase()}: ${data.title}`, data);
+            
+            // Show alert notification
+            showNotification(data.severity, data.title, data.message);
+        }
+        
+        function addLeadToUpdates(lead) {
+            const container = document.getElementById('lead-updates');
+            
+            const leadItem = document.createElement('div');
+            leadItem.className = 'lead-item updated';
+            leadItem.setAttribute('data-lead-id', lead.id);
+            
+            leadItem.innerHTML = `
+                <div class="lead-name">${lead.name}</div>
+                <div style="display: flex; justify-content: space-between; margin-top: 5px;">
+                    <span>Status: <span data-field="status">${lead.status}</span></span>
+                    <span>HBOT Score: <span class="lead-score" data-field="hbot_score">${lead.hbot_score?.toFixed(1) || '0.0'}</span></span>
+                </div>
+                <div style="font-size: 11px; color: #6c757d; margin-top: 3px;">
+                    ${lead.email || 'No email'}
+                </div>
+            `;
+            
+            container.insertBefore(leadItem, container.firstChild);
+            
+            // Limit number of items
+            if (container.children.length > 10) {
+                container.removeChild(container.lastChild);
+            }
+            
+            // Remove highlight after animation
+            setTimeout(() => {
+                leadItem.classList.remove('updated');
+            }, 2000);
+        }
+        
+        function updateLeadInList(leadId, changes) {
+            const leadElement = document.querySelector(`[data-lead-id="${leadId}"]`);
+            if (!leadElement) return;
+            
+            leadElement.classList.add('updated');
+            
+            Object.entries(changes).forEach(([field, change]) => {
+                const fieldElement = leadElement.querySelector(`[data-field="${field}"]`);
+                if (fieldElement) {
+                    fieldElement.textContent = change.new;
+                }
+            });
+            
+            setTimeout(() => {
+                leadElement.classList.remove('updated');
+            }, 2000);
+        }
+        
+        function updateLeadScore(leadId, oldScore, newScore, breakdown) {
+            const leadElement = document.querySelector(`[data-lead-id="${leadId}"]`);
+            if (!leadElement) return;
+            
+            const scoreElement = leadElement.querySelector('[data-field="hbot_score"]');
+            if (!scoreElement) return;
+            
+            scoreElement.textContent = newScore.toFixed(1);
+            scoreElement.classList.add('score-updated');
+            
+            if (oldScore && newScore > oldScore) {
+                scoreElement.classList.add('score-increased');
+            } else if (oldScore && newScore < oldScore) {
+                scoreElement.classList.add('score-decreased');
+            }
+            
+            setTimeout(() => {
+                scoreElement.classList.remove('score-updated', 'score-increased', 'score-decreased');
+            }, 3000);
+        }
+        
+        function updateKPIDisplay(kpiType, value, trend, changePercentage) {
+            const kpiElement = document.querySelector(`[data-kpi="${kpiType}"]`);
+            if (!kpiElement) return;
+            
+            const valueElement = kpiElement.querySelector('.kpi-value');
+            const trendElement = kpiElement.querySelector('.kpi-trend');
+            
+            if (valueElement) {
+                valueElement.textContent = value;
+                valueElement.classList.add('kpi-updated');
+                
+                setTimeout(() => {
+                    valueElement.classList.remove('kpi-updated');
+                }, 2000);
+            }
+            
+            if (trendElement && trend) {
+                trendElement.className = `kpi-trend trend-${trend}`;
+                trendElement.textContent = changePercentage ? 
+                    `${changePercentage > 0 ? '+' : ''}${changePercentage.toFixed(1)}%` : '';
+            }
+        }
+        
+        function showNotification(severity, title, message) {
+            const container = document.getElementById('alert-container');
+            
+            const alert = document.createElement('div');
+            alert.className = `alert alert-${severity}`;
+            
+            alert.innerHTML = `
+                <div class="alert-header">
+                    <strong>${title}</strong>
+                    <button type="button" class="alert-close" onclick="this.parentElement.parentElement.remove()">×</button>
+                </div>
+                <div class="alert-body">${message}</div>
+            `;
+            
+            container.appendChild(alert);
+            
+            // Auto-remove after delay
+            setTimeout(() => {
+                if (alert.parentElement) {
+                    alert.remove();
+                }
+            }, severity === 'critical' ? 10000 : 5000);
+        }
+        
+        // Update connection time every second
+        setInterval(updateConnectionTime, 1000);
+        
+        // Initialize sample KPI data
+        document.addEventListener('DOMContentLoaded', () => {
+            updateKPIDisplay('leads_count', '1,247', 'up', 2.3);
+            updateKPIDisplay('leads_today', '23', 'up', 15.2);
+            updateKPIDisplay('average_hbot_score', '7.2', 'stable', 0.1);
+            updateKPIDisplay('high_tier_leads', '89', 'down', -3.4);
+        });
+    </script>
+</body>
+</html>

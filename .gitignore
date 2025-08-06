@@ -1,0 +1,457 @@
+# ClinicLead CRM - Git Ignore Configuration
+
+# =============================================================================
+# Python
+# =============================================================================
+
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# C extensions
+*.so
+
+# Distribution / packaging
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# PyInstaller
+*.manifest
+*.spec
+
+# Installer logs
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Unit test / coverage reports
+htmlcov/
+.tox/
+.nox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+*.py,cover
+.hypothesis/
+.pytest_cache/
+cover/
+
+# Translations
+*.mo
+*.pot
+
+# Django stuff:
+*.log
+local_settings.py
+db.sqlite3
+db.sqlite3-journal
+
+# Flask stuff:
+instance/
+.webassets-cache
+
+# Scrapy stuff:
+.scrapy
+
+# Sphinx documentation
+docs/_build/
+
+# PyBuilder
+.pybuilder/
+target/
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# IPython
+profile_default/
+ipython_config.py
+
+# pyenv
+.python-version
+
+# pipenv
+Pipfile.lock
+
+# poetry
+poetry.lock
+
+# pdm
+.pdm.toml
+.pdm-python
+.pdm-build/
+
+# PEP 582
+__pypackages__/
+
+# Celery stuff
+celerybeat-schedule
+celerybeat.pid
+
+# SageMath parsed files
+*.sage.py
+
+# Environments
+.env
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# Spyder project settings
+.spyderproject
+.spyproject
+
+# Rope project settings
+.ropeproject
+
+# mkdocs documentation
+/site
+
+# mypy
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# Pyre type checker
+.pyre/
+
+# pytype static type analyzer
+.pytype/
+
+# Cython debug symbols
+cython_debug/
+
+# =============================================================================
+# IDE & Editors
+# =============================================================================
+
+# Visual Studio Code
+.vscode/
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+!.vscode/*.code-snippets
+
+# Local History for Visual Studio Code
+.history/
+
+# Built Visual Studio Code Extensions
+*.vsix
+
+# PyCharm
+.idea/
+*.iws
+*.iml
+*.ipr
+
+# Sublime Text
+*.sublime-project
+*.sublime-workspace
+
+# Vim
+*.swp
+*.swo
+*~
+
+# Emacs
+*~
+\#*\#
+/.emacs.desktop
+/.emacs.desktop.lock
+*.elc
+auto-save-list
+tramp
+.\#*
+
+# =============================================================================
+# Operating System
+# =============================================================================
+
+# macOS
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Windows
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+*.stackdump
+[Dd]esktop.ini
+$RECYCLE.BIN/
+*.cab
+*.msi
+*.msix
+*.msm
+*.msp
+*.lnk
+
+# Linux
+*~
+.fuse_hidden*
+.directory
+.Trash-*
+.nfs*
+
+# =============================================================================
+# Application Specific
+# =============================================================================
+
+# Environment files
+.env
+.env.local
+.env.development
+.env.staging
+.env.production
+.env.test
+
+# Data directories
+data/
+!data/.gitkeep
+uploads/
+temp/
+tmp/
+cache/
+
+# Log files
+logs/
+*.log
+*.log.*
+
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+pgdata/
+database/backups/
+
+# Backup files
+*.bak
+*.backup
+*.old
+*.orig
+
+# Process IDs
+*.pid
+*.lock
+
+# =============================================================================
+# Docker & Deployment
+# =============================================================================
+
+# Docker files (keep templates)
+docker-compose.override.yml
+!docker-compose.override.yml.example
+
+# Deployment secrets
+k8s/secrets/
+terraform/*.tfvars
+terraform/*.tfstate
+terraform/*.tfstate.backup
+terraform/.terraform/
+ansible/inventories/*/group_vars/*/vault.yml
+ansible/inventories/*/host_vars/*/vault.yml
+
+# =============================================================================
+# Monitoring & Observability
+# =============================================================================
+
+# Grafana
+grafana/data/
+grafana/logs/
+
+# Prometheus
+prometheus/data/
+
+# Jaeger
+jaeger/data/
+
+# =============================================================================
+# Security
+# =============================================================================
+
+# SSL certificates
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+
+# API keys and secrets
+*secret*
+*key*
+*token*
+*password*
+!example*
+!template*
+
+# Security scan reports
+bandit-report.json
+safety-report.json
+semgrep-report.json
+
+# =============================================================================
+# Build & Compilation
+# =============================================================================
+
+# Node.js (if using frontend build tools)
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Webpack
+.webpack/
+
+# Parcel
+.parcel-cache/
+
+# =============================================================================
+# Testing
+# =============================================================================
+
+# Test artifacts
+test-results/
+test-reports/
+.coverage.*
+coverage.xml
+pytest.xml
+junit.xml
+
+# =============================================================================
+# Documentation
+# =============================================================================
+
+# Sphinx
+docs/_build/
+docs/_static/
+docs/_templates/
+
+# MkDocs
+site/
+
+# =============================================================================
+# Large Files & Downloads
+# =============================================================================
+
+# Large data files
+*.csv
+*.xlsx
+*.json
+*.xml
+*.gz
+*.zip
+*.tar
+*.tar.gz
+*.rar
+*.7z
+
+# Exclude from large file restrictions (if needed)
+!fixtures/*.csv
+!tests/data/*.json
+!docs/examples/*.xlsx
+
+# =============================================================================
+# Temporary Files
+# =============================================================================
+
+# General temporary files
+*.tmp
+*.temp
+*~
+
+# Editor backup files
+*.bkp
+*.swp
+*.swo
+
+# =============================================================================
+# Cloud & CI/CD
+# =============================================================================
+
+# AWS
+.aws/
+
+# Google Cloud
+.gcloud/
+.config/gcloud/
+
+# Azure
+.azure/
+
+# CI/CD artifacts
+.github/workflows/secrets/
+.gitlab-ci-local/
+
+# =============================================================================
+# Package Managers
+# =============================================================================
+
+# Conda
+.conda/
+
+# Pipenv
+Pipfile.lock
+
+# Poetry
+poetry.lock
+
+# =============================================================================
+# Project Specific Exceptions
+# =============================================================================
+
+# Keep certain files that might normally be ignored
+!scripts/*.sh
+!docs/examples/
+!tests/fixtures/
+!.gitkeep
+
+# =============================================================================
+# Custom Application Directories
+# =============================================================================
+
+# ClinicLead CRM specific
+nppes-data/
+cms-data/
+exports/
+reports/
+analytics/
+
+# File processing
+processed/
+failed/
+quarantine/
+
+# ML models and training data
+models/
+training-data/
+model-artifacts/

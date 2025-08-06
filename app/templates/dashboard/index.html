@@ -1,0 +1,388 @@
+{% extends "base/layout.html" %}
+
+{% block title %}Dashboard - ClinicLead CRM{% endblock %}
+
+{% block meta_description %}ClinicLead CRM Dashboard - Real-time analytics for lead management, HBOT scoring, and clinic performance metrics{% endblock %}
+
+{% block extra_css %}
+<style>
+.metric-card {
+    background: linear-gradient(135deg, var(--color-surface-elevated) 0%, rgba(255, 255, 255, 0.9) 100%);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.metric-card:hover {
+    transform: translateY(-2px);
+}
+.chart-container {
+    position: relative;
+    height: 300px;
+    width: 100%;
+}
+.stat-trend-up {
+    color: var(--color-success);
+}
+.stat-trend-down {
+    color: var(--color-error);
+}
+.loading-chart {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 300px;
+    background: var(--color-surface);
+    border-radius: var(--radius-lg);
+}
+</style>
+{% endblock %}
+
+{% block breadcrumb %}
+{% set breadcrumbs = [
+    {"title": "Dashboard", "url": None}
+] %}
+{{ super() }}
+{% endblock %}
+
+{% block content %}
+<div class="container py-6">
+    <!-- Dashboard Header -->
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between mb-8">
+        <div>
+            <h1 class="text-3xl font-bold text-gray-900 mb-2">Dashboard</h1>
+            <p class="text-gray-600">
+                Welcome back! Here's what's happening with your leads today.
+            </p>
+        </div>
+        <div class="flex items-center gap-4 mt-4 md:mt-0">
+            <div class="flex items-center gap-2 text-sm text-gray-500">
+                <div class="h-2 w-2 bg-green-500 rounded-full"></div>
+                <span>Last updated: <span id="last-updated">{{ last_updated or "Just now" }}</span></span>
+            </div>
+            <button type="button"
+                    class="btn btn-outline btn-sm"
+                    hx-get="/api/v1/dashboard/refresh"
+                    hx-target="#dashboard-content"
+                    hx-swap="outerHTML"
+                    hx-indicator="#refresh-indicator">
+                <div id="refresh-indicator" class="loading htmx-indicator mr-2"></div>
+                <svg class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+                Refresh
+            </button>
+        </div>
+    </div>
+
+    <div id="dashboard-content">
+        <!-- Key Metrics Row -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <!-- Total Leads -->
+            <div class="metric-card card p-6">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-sm font-medium text-gray-600 mb-1">Total Leads</p>
+                        <p class="text-3xl font-bold text-gray-900">{{ metrics.total_leads or 0 }}</p>
+                        <div class="flex items-center mt-2">
+                            <svg class="h-4 w-4 mr-1 {{ 'stat-trend-up' if metrics.leads_change >= 0 else 'stat-trend-down' }}" 
+                                 fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                {% if metrics.leads_change >= 0 %}
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+                                {% else %}
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 17h8m0 0V9m0 8l-8-8-4 4-6-6" />
+                                {% endif %}
+                            </svg>
+                            <span class="text-sm font-medium {{ 'stat-trend-up' if metrics.leads_change >= 0 else 'stat-trend-down' }}">
+                                {{ "{:+.1f}%".format(metrics.leads_change) if metrics.leads_change is not none else "0.0%" }}
+                            </span>
+                            <span class="text-sm text-gray-500 ml-1">from last week</span>
+                        </div>
+                    </div>
+                    <div class="h-12 w-12 bg-blue-100 rounded-lg flex items-center justify-center">
+                        <svg class="h-6 w-6 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                        </svg>
+                    </div>
+                </div>
+            </div>
+
+            <!-- HBOT Qualified -->
+            <div class="metric-card card p-6">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-sm font-medium text-gray-600 mb-1">HBOT Qualified</p>
+                        <p class="text-3xl font-bold text-gray-900">{{ metrics.hbot_qualified or 0 }}</p>
+                        <div class="flex items-center mt-2">
+                            <svg class="h-4 w-4 mr-1 {{ 'stat-trend-up' if metrics.hbot_change >= 0 else 'stat-trend-down' }}" 
+                                 fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                {% if metrics.hbot_change >= 0 %}
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+                                {% else %}
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 17h8m0 0V9m0 8l-8-8-4 4-6-6" />
+                                {% endif %}
+                            </svg>
+                            <span class="text-sm font-medium {{ 'stat-trend-up' if metrics.hbot_change >= 0 else 'stat-trend-down' }}">
+                                {{ "{:+.1f}%".format(metrics.hbot_change) if metrics.hbot_change is not none else "0.0%" }}
+                            </span>
+                            <span class="text-sm text-gray-500 ml-1">from last week</span>
+                        </div>
+                    </div>
+                    <div class="h-12 w-12 bg-green-100 rounded-lg flex items-center justify-center">
+                        <svg class="h-6 w-6 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Conversion Rate -->
+            <div class="metric-card card p-6">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-sm font-medium text-gray-600 mb-1">Conversion Rate</p>
+                        <p class="text-3xl font-bold text-gray-900">{{ "{:.1f}%".format(metrics.conversion_rate) if metrics.conversion_rate is not none else "0.0%" }}</p>
+                        <div class="flex items-center mt-2">
+                            <svg class="h-4 w-4 mr-1 {{ 'stat-trend-up' if metrics.conversion_change >= 0 else 'stat-trend-down' }}" 
+                                 fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                {% if metrics.conversion_change >= 0 %}
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+                                {% else %}
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 17h8m0 0V9m0 8l-8-8-4 4-6-6" />
+                                {% endif %}
+                            </svg>
+                            <span class="text-sm font-medium {{ 'stat-trend-up' if metrics.conversion_change >= 0 else 'stat-trend-down' }}">
+                                {{ "{:+.1f}%".format(metrics.conversion_change) if metrics.conversion_change is not none else "0.0%" }}
+                            </span>
+                            <span class="text-sm text-gray-500 ml-1">from last week</span>
+                        </div>
+                    </div>
+                    <div class="h-12 w-12 bg-purple-100 rounded-lg flex items-center justify-center">
+                        <svg class="h-6 w-6 text-purple-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                        </svg>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Revenue Pipeline -->
+            <div class="metric-card card p-6">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-sm font-medium text-gray-600 mb-1">Pipeline Value</p>
+                        <p class="text-3xl font-bold text-gray-900">${{ "{:,.0f}".format(metrics.pipeline_value) if metrics.pipeline_value else "0" }}</p>
+                        <div class="flex items-center mt-2">
+                            <svg class="h-4 w-4 mr-1 {{ 'stat-trend-up' if metrics.pipeline_change >= 0 else 'stat-trend-down' }}" 
+                                 fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                {% if metrics.pipeline_change >= 0 %}
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+                                {% else %}
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 17h8m0 0V9m0 8l-8-8-4 4-6-6" />
+                                {% endif %}
+                            </svg>
+                            <span class="text-sm font-medium {{ 'stat-trend-up' if metrics.pipeline_change >= 0 else 'stat-trend-down' }}">
+                                {{ "{:+.1f}%".format(metrics.pipeline_change) if metrics.pipeline_change is not none else "0.0%" }}
+                            </span>
+                            <span class="text-sm text-gray-500 ml-1">from last week</span>
+                        </div>
+                    </div>
+                    <div class="h-12 w-12 bg-yellow-100 rounded-lg flex items-center justify-center">
+                        <svg class="h-6 w-6 text-yellow-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Charts Section -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+            <!-- Lead Scoring Trends -->
+            <div class="card">
+                <div class="card-header">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-lg font-semibold text-gray-900">Lead Scoring Trends</h3>
+                        <div class="flex items-center gap-2">
+                            <select id="scoring-period" class="form-select text-sm">
+                                <option value="7">Last 7 days</option>
+                                <option value="30" selected>Last 30 days</option>
+                                <option value="90">Last 90 days</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div id="lead-scoring-chart" class="chart-container">
+                        <div class="loading-chart">
+                            <div class="loading mr-3"></div>
+                            <span class="text-gray-500">Loading chart...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- HBOT Score Distribution -->
+            <div class="card">
+                <div class="card-header">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-lg font-semibold text-gray-900">HBOT Score Distribution</h3>
+                        <span class="badge badge-primary">{{ metrics.total_leads or 0 }} leads</span>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div id="hbot-distribution-chart" class="chart-container">
+                        <div class="loading-chart">
+                            <div class="loading mr-3"></div>
+                            <span class="text-gray-500">Loading chart...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Geographic Analysis and Recent Activity -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+            <!-- Geographic Distribution -->
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="text-lg font-semibold text-gray-900">Geographic Distribution</h3>
+                </div>
+                <div class="card-body">
+                    <div id="geographic-chart" class="chart-container">
+                        <div class="loading-chart">
+                            <div class="loading mr-3"></div>
+                            <span class="text-gray-500">Loading map...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Recent Activity -->
+            <div class="card">
+                <div class="card-header">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-lg font-semibold text-gray-900">Recent Activity</h3>
+                        <a href="/activity" class="text-sm text-blue-600 hover:text-blue-800">View all</a>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div id="recent-activity" 
+                         hx-get="/api/v1/dashboard/activity"
+                         hx-trigger="load"
+                         hx-swap="innerHTML"
+                         class="space-y-4">
+                        <!-- Activity items will be loaded here -->
+                        <div class="animate-pulse space-y-4">
+                            <div class="flex items-center space-x-3">
+                                <div class="h-8 w-8 bg-gray-300 rounded-full"></div>
+                                <div class="flex-1">
+                                    <div class="h-4 bg-gray-300 rounded w-3/4"></div>
+                                    <div class="h-3 bg-gray-300 rounded w-1/2 mt-1"></div>
+                                </div>
+                            </div>
+                            <div class="flex items-center space-x-3">
+                                <div class="h-8 w-8 bg-gray-300 rounded-full"></div>
+                                <div class="flex-1">
+                                    <div class="h-4 bg-gray-300 rounded w-2/3"></div>
+                                    <div class="h-3 bg-gray-300 rounded w-1/3 mt-1"></div>
+                                </div>
+                            </div>
+                            <div class="flex items-center space-x-3">
+                                <div class="h-8 w-8 bg-gray-300 rounded-full"></div>
+                                <div class="flex-1">
+                                    <div class="h-4 bg-gray-300 rounded w-4/5"></div>
+                                    <div class="h-3 bg-gray-300 rounded w-2/5 mt-1"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Quick Actions -->
+        <div class="card">
+            <div class="card-header">
+                <h3 class="text-lg font-semibold text-gray-900">Quick Actions</h3>
+            </div>
+            <div class="card-body">
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <a href="/leads/new" 
+                       class="flex flex-col items-center justify-center p-4 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors">
+                        <svg class="h-8 w-8 text-blue-600 mb-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                        </svg>
+                        <span class="text-sm font-medium text-gray-900">Add Lead</span>
+                    </a>
+                    
+                    <a href="/imports" 
+                       class="flex flex-col items-center justify-center p-4 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors">
+                        <svg class="h-8 w-8 text-green-600 mb-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M9 19l3 3m0 0l3-3m-3 3V10" />
+                        </svg>
+                        <span class="text-sm font-medium text-gray-900">Import Data</span>
+                    </a>
+                    
+                    <a href="/reports/new" 
+                       class="flex flex-col items-center justify-center p-4 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors">
+                        <svg class="h-8 w-8 text-purple-600 mb-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                        <span class="text-sm font-medium text-gray-900">Generate Report</span>
+                    </a>
+                    
+                    <a href="/settings/sync" 
+                       class="flex flex-col items-center justify-center p-4 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors">
+                        <svg class="h-8 w-8 text-orange-600 mb-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                        </svg>
+                        <span class="text-sm font-medium text-gray-900">Sync CRM</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', path='js/charts.js') }}"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Initialize dashboard charts
+    ClinicLead.charts.initDashboard({
+        leadScoringData: {{ chart_data.lead_scoring | tojson if chart_data and chart_data.lead_scoring else '[]' }},
+        hbotDistribution: {{ chart_data.hbot_distribution | tojson if chart_data and chart_data.hbot_distribution else '[]' }},
+        geographicData: {{ chart_data.geographic | tojson if chart_data and chart_data.geographic else '[]' }}
+    });
+    
+    // Set up period selector for scoring trends
+    document.getElementById('scoring-period').addEventListener('change', function(e) {
+        const period = e.target.value;
+        ClinicLead.charts.updateScoringTrends(period);
+    });
+    
+    // Auto-refresh dashboard every 5 minutes
+    setInterval(function() {
+        const refreshButton = document.querySelector('[hx-get="/api/v1/dashboard/refresh"]');
+        if (refreshButton) {
+            htmx.trigger(refreshButton, 'click');
+        }
+    }, 300000); // 5 minutes
+    
+    // Update last updated timestamp
+    function updateLastUpdated() {
+        const element = document.getElementById('last-updated');
+        if (element) {
+            element.textContent = new Date().toLocaleTimeString();
+        }
+    }
+    
+    // Listen for HTMX updates
+    document.body.addEventListener('htmx:afterRequest', function(evt) {
+        if (evt.detail.elt.getAttribute('hx-get') === '/api/v1/dashboard/refresh') {
+            updateLastUpdated();
+            // Reinitialize charts with new data
+            ClinicLead.charts.reinitializeDashboard();
+        }
+    });
+});
+</script>
+{% endblock %}

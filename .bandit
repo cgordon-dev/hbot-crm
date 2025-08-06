@@ -1,0 +1,55 @@
+# Bandit security linting configuration
+# Scans Python code for common security issues
+
+[bandit]
+# Directories to exclude from scanning
+exclude_dirs = [
+    "tests",
+    "migrations", 
+    "alembic/versions",
+    ".venv",
+    "venv",
+    "env",
+    "__pycache__",
+    ".pytest_cache",
+    ".mypy_cache",
+    "build",
+    "dist"
+]
+
+# Test IDs to skip
+skips = [
+    # Skip hardcoded password tests in test files
+    "B101",
+    # Skip shell injection tests for subprocess (we use it safely)
+    "B602",
+    # Skip SQL injection tests (we use SQLAlchemy ORM)
+    "B608"
+]
+
+# Confidence levels to report (LOW, MEDIUM, HIGH)
+confidence = ["MEDIUM", "HIGH"]
+
+# Severity levels to report (LOW, MEDIUM, HIGH)
+severity = ["MEDIUM", "HIGH"]
+
+# Output format (json, csv, txt, xml, yaml)
+format = "json"
+
+# Output file
+output = "bandit-report.json"
+
+# Recursive scan
+recursive = true
+
+# Number of lines of code context to show
+context_lines = 3
+
+# Tests to include (empty means all)
+tests = []
+
+# Plugin blacklist
+blacklist = []
+
+# Plugin paths
+plugin_paths = []

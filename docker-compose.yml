@@ -1,0 +1,317 @@
+# ClinicLead CRM - Production Docker Compose Stack
+version: '3.8'
+
+networks:
+  cliniclead:
+    driver: bridge
+    
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+  suitecrm_data:
+    driver: local
+  grafana_data:
+    driver: local
+  prometheus_data:
+    driver: local
+  traefik_data:
+    driver: local
+
+services:
+  # Reverse Proxy & TLS Termination
+  traefik:
+    image: traefik:v3.0
+    container_name: cliniclead-traefik
+    restart: unless-stopped
+    command:
+      - --api.dashboard=true
+      - --api.insecure=true
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --providers.file.filename=/etc/traefik/traefik.yml
+      - --entrypoints.web.address=:80
+      - --entrypoints.websecure.address=:443
+      - --certificatesresolvers.letsencrypt.acme.tlschallenge=true
+      - --certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL:-admin@example.com}
+      - --certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json
+      - --log.level=INFO
+      - --accesslog=true
+    ports:
+      - "80:80"
+      - "443:443"
+      - "${TRAEFIK_DASHBOARD_PORT:-8083}:8080"  # Traefik dashboard
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
+      - traefik_data:/letsencrypt
+    networks:
+      - cliniclead
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  # Primary Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: cliniclead-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-cliniclead}
+      POSTGRES_USER: ${POSTGRES_USER:-cliniclead}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cliniclead123}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - cliniclead
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-cliniclead} -d ${POSTGRES_DB:-cliniclead}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # Redis Cache & Celery Broker
+  redis:
+    image: redis:7-alpine
+    container_name: cliniclead-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-redis123}
+    volumes:
+      - redis_data:/data
+    networks:
+      - cliniclead
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "--raw", "incr", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+
+  # FastAPI Application
+  api:
+    image: cliniclead-fastapi:latest
+    container_name: cliniclead-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-cliniclead}:${POSTGRES_PASSWORD:-cliniclead123}@postgres:5432/${POSTGRES_DB:-cliniclead}
+      - REDIS_URL=redis://redis:6379/0
+      - POSTGRES_SERVER=postgres
+      - POSTGRES_USER=${POSTGRES_USER:-cliniclead}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-cliniclead123}
+      - POSTGRES_DB=${POSTGRES_DB:-cliniclead}
+      - POSTGRES_PORT=5432
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - SECRET_KEY=${SECRET_KEY:-your-secret-key-change-in-production}
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - WORKERS=${API_WORKERS:-4}
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
+      - OTEL_SERVICE_NAME=cliniclead-api
+      - SUITECRM_URL=http://suitecrm:8080
+      - SUITECRM_USERNAME=${SUITECRM_USERNAME:-admin}
+      - SUITECRM_PASSWORD=${SUITECRM_PASSWORD:-admin123}
+    ports:
+      - "${API_PORT:-8000}:8000"
+    volumes:
+      - ./logs:/app/logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - cliniclead
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.api.rule=Host(`${API_DOMAIN:-api.localhost}`)"
+      - "traefik.http.routers.api.entrypoints=websecure"
+      - "traefik.http.routers.api.tls.certresolver=letsencrypt"
+      - "traefik.http.services.api.loadbalancer.server.port=8000"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/healthz"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  # Celery Workers
+  worker:
+    image: cliniclead-fastapi:latest
+    container_name: cliniclead-worker
+    restart: unless-stopped
+    command: celery -A app.celery worker --loglevel=info --concurrency=${WORKER_CONCURRENCY:-4}
+    env_file:
+      - .env
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-cliniclead}:${POSTGRES_PASSWORD:-cliniclead123}@postgres:5432/${POSTGRES_DB:-cliniclead}
+      - REDIS_URL=redis://redis:6379/0
+      - POSTGRES_SERVER=postgres
+      - POSTGRES_USER=${POSTGRES_USER:-cliniclead}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-cliniclead123}
+      - POSTGRES_DB=${POSTGRES_DB:-cliniclead}
+      - POSTGRES_PORT=5432
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - SECRET_KEY=${SECRET_KEY:-your-secret-key-change-in-production}
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
+      - OTEL_SERVICE_NAME=cliniclead-worker
+    volumes:
+      - ./logs:/app/logs
+      - ./data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - cliniclead
+    healthcheck:
+      test: ["CMD", "celery", "-A", "app.celery", "inspect", "ping"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  # SuiteCRM
+  suitecrm:
+    image: bitnami/suitecrm:latest
+    container_name: cliniclead-suitecrm
+    restart: unless-stopped
+    environment:
+      - SUITECRM_DATABASE_HOST=postgres
+      - SUITECRM_DATABASE_PORT_NUMBER=5432
+      - SUITECRM_DATABASE_NAME=${SUITECRM_DB:-suitecrm}
+      - SUITECRM_DATABASE_USER=${POSTGRES_USER:-cliniclead}
+      - SUITECRM_DATABASE_PASSWORD=${POSTGRES_PASSWORD:-cliniclead123}
+      - SUITECRM_USERNAME=${SUITECRM_USERNAME:-admin}
+      - SUITECRM_PASSWORD=${SUITECRM_PASSWORD:-admin123}
+      - SUITECRM_EMAIL=${SUITECRM_EMAIL:-admin@example.com}
+      - SUITECRM_FIRST_NAME=${SUITECRM_FIRST_NAME:-Admin}
+      - SUITECRM_LAST_NAME=${SUITECRM_LAST_NAME:-User}
+      - SUITECRM_HOST=${SUITECRM_DOMAIN:-suitecrm.localhost}
+    ports:
+      - "${SUITECRM_PORT:-8082}:8080"
+    volumes:
+      - suitecrm_data:/bitnami/suitecrm
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - cliniclead
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.suitecrm.rule=Host(`${SUITECRM_DOMAIN:-suitecrm.localhost}`)"
+      - "traefik.http.routers.suitecrm.entrypoints=websecure"
+      - "traefik.http.routers.suitecrm.tls.certresolver=letsencrypt"
+      - "traefik.http.services.suitecrm.loadbalancer.server.port=8080"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 180s
+
+  # Prometheus - Metrics Collection
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: cliniclead-prometheus
+    restart: unless-stopped
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--storage.tsdb.retention.time=30d'
+      - '--web.enable-lifecycle'
+      - '--web.enable-admin-api'
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    networks:
+      - cliniclead
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.prometheus.rule=Host(`${PROMETHEUS_DOMAIN:-prometheus.localhost}`)"
+      - "traefik.http.routers.prometheus.entrypoints=websecure"
+      - "traefik.http.routers.prometheus.tls.certresolver=letsencrypt"
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9090/-/healthy"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  # Grafana - Dashboards & Monitoring
+  grafana:
+    image: grafana/grafana:latest
+    container_name: cliniclead-grafana
+    restart: unless-stopped
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin123}
+      - GF_INSTALL_PLUGINS=grafana-clock-panel,grafana-simple-json-datasource
+      - GF_SECURITY_ALLOW_EMBEDDING=true
+      - GF_AUTH_ANONYMOUS_ENABLED=false
+      - GF_SERVER_ROOT_URL=https://${GRAFANA_DOMAIN:-grafana.localhost}
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+    networks:
+      - cliniclead
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.grafana.rule=Host(`${GRAFANA_DOMAIN:-grafana.localhost}`)"
+      - "traefik.http.routers.grafana.entrypoints=websecure"
+      - "traefik.http.routers.grafana.tls.certresolver=letsencrypt"
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  # OpenTelemetry Collector - Distributed Tracing
+  otel-collector:
+    image: otel/opentelemetry-collector:latest
+    container_name: cliniclead-otel-collector
+    restart: unless-stopped
+    command: ["--config=/etc/otel-collector-config.yml"]
+    volumes:
+      - ./monitoring/otel-collector-config.yml:/etc/otel-collector-config.yml:ro
+    ports:
+      - "${OTEL_GRPC_PORT:-4317}:4317"   # OTLP gRPC receiver
+      - "${OTEL_HTTP_PORT:-4318}:4318"   # OTLP HTTP receiver
+      - "${OTEL_METRICS_PORT:-8889}:8889" # Prometheus metrics
+    depends_on:
+      - prometheus
+    networks:
+      - cliniclead
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:13133/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s

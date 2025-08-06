@@ -1,0 +1,115 @@
+# SuiteCRM Docker Compose Configuration
+# 
+# This file provides a complete SuiteCRM setup for development and testing
+# of the ClinicLead CRM integration. It includes SuiteCRM, MySQL database,
+# and necessary configurations for API access.
+
+version: '3.8'
+
+services:
+  # SuiteCRM Application
+  suitecrm:
+    image: suitecrm/suitecrm:7.12-apache
+    container_name: cliniclead-suitecrm
+    restart: unless-stopped
+    depends_on:
+      - suitecrm-db
+    ports:
+      - "8080:80"
+    environment:
+      # Database Configuration
+      - DATABASE_TYPE=mysql
+      - DATABASE_HOST=suitecrm-db
+      - DATABASE_NAME=suitecrm
+      - DATABASE_USER=suitecrm
+      - DATABASE_PASSWORD=suitecrm_password
+      
+      # SuiteCRM Configuration
+      - SUITECRM_HOST=localhost:8080
+      - SUITECRM_USERNAME=admin
+      - SUITECRM_PASSWORD=admin_password
+      
+      # Timezone and Locale
+      - TZ=UTC
+      - LOCALE=en_us
+      
+      # Security Settings
+      - SECURITY_SUITE_UPLOAD_FILE_WHITELIST=jpg,png,gif,pdf,doc,docx,xls,xlsx,ppt,pptx,txt,csv
+      
+    volumes:
+      - suitecrm_data:/var/www/html
+      - ./docker/suitecrm/config:/var/www/html/config_override
+      - ./docker/suitecrm/custom:/var/www/html/custom
+    networks:
+      - suitecrm-network
+      - cliniclead-network
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.suitecrm.rule=Host(`suitecrm.localhost`)"
+      - "traefik.http.services.suitecrm.loadbalancer.server.port=80"
+  
+  # MySQL Database for SuiteCRM
+  suitecrm-db:
+    image: mysql:8.0
+    container_name: cliniclead-suitecrm-db
+    restart: unless-stopped
+    environment:
+      - MYSQL_ROOT_PASSWORD=root_password
+      - MYSQL_DATABASE=suitecrm
+      - MYSQL_USER=suitecrm
+      - MYSQL_PASSWORD=suitecrm_password
+    ports:
+      - "3307:3306"
+    volumes:
+      - suitecrm_db:/var/lib/mysql
+      - ./docker/suitecrm/mysql-init:/docker-entrypoint-initdb.d
+    command: --default-authentication-plugin=mysql_native_password
+    networks:
+      - suitecrm-network
+  
+  # phpMyAdmin for Database Management
+  suitecrm-phpmyadmin:
+    image: phpmyadmin/phpmyadmin:5.2
+    container_name: cliniclead-suitecrm-phpmyadmin
+    restart: unless-stopped
+    depends_on:
+      - suitecrm-db
+    ports:
+      - "8081:80"
+    environment:
+      - PMA_HOST=suitecrm-db
+      - PMA_PORT=3306
+      - PMA_USER=root
+      - PMA_PASSWORD=root_password
+      - UPLOAD_LIMIT=1G
+    networks:
+      - suitecrm-network
+  
+  # Redis for SuiteCRM Caching (Optional)
+  suitecrm-redis:
+    image: redis:7-alpine
+    container_name: cliniclead-suitecrm-redis
+    restart: unless-stopped
+    ports:
+      - "6380:6379"
+    command: redis-server --appendonly yes --requirepass redis_password
+    volumes:
+      - suitecrm_redis:/data
+    networks:
+      - suitecrm-network
+
+volumes:
+  suitecrm_data:
+    name: cliniclead_suitecrm_data
+  suitecrm_db:
+    name: cliniclead_suitecrm_db
+  suitecrm_redis:
+    name: cliniclead_suitecrm_redis
+
+networks:
+  suitecrm-network:
+    name: cliniclead_suitecrm_network
+    driver: bridge
+  cliniclead-network:
+    name: cliniclead_network
+    external: true

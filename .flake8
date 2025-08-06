@@ -1,0 +1,100 @@
+[flake8]
+# Flake8 configuration for ClinicLead CRM
+# Maintains consistent code style and catches common errors
+
+# Line length to match Black
+max-line-length = 88
+
+# Exclude directories and files
+exclude = 
+    .git,
+    __pycache__,
+    .pytest_cache,
+    .mypy_cache,
+    .venv,
+    venv,
+    env,
+    build,
+    dist,
+    *.egg-info,
+    migrations,
+    alembic/versions
+
+# Error codes to ignore
+extend-ignore = 
+    # Line break before binary operator (conflicts with Black)
+    W503,
+    # Line break after binary operator (conflicts with Black)
+    W504,
+    # Whitespace before ':' (conflicts with Black)
+    E203,
+    # Missing docstring in public module
+    D100,
+    # Missing docstring in public class
+    D101,
+    # Missing docstring in public method
+    D102,
+    # Missing docstring in public function
+    D103,
+    # Missing docstring in public package
+    D104,
+    # Missing docstring in magic method
+    D105,
+    # Missing docstring in public nested class
+    D106,
+    # Missing docstring in __init__
+    D107
+
+# Maximum complexity
+max-complexity = 10
+
+# Import order style
+import-order-style = google
+application-import-names = app
+
+# Docstring conventions
+docstring-convention = google
+
+# Enable specific error codes
+select = 
+    # Pyflakes
+    F,
+    # pycodestyle errors
+    E,
+    # pycodestyle warnings
+    W,
+    # McCabe complexity
+    C,
+    # Docstring errors
+    D,
+    # Import order
+    I,
+    # Bugbear errors
+    B,
+    # Comprehension errors
+    C4
+
+# Per-file ignores
+per-file-ignores =
+    # Tests can have longer lines and missing docstrings
+    tests/*:D,E501
+    # Configuration files can have longer lines
+    */settings.py:E501
+    */config.py:E501
+    # Init files can have unused imports
+    __init__.py:F401
+    # Alembic files generated code
+    alembic/versions/*:D,E501,F401
+
+# Inline comments
+inline-quotes = double
+multiline-quotes = double
+
+# Naming conventions
+classmethod-decorators = 
+    classmethod,
+    pydantic.validator,
+    pydantic.root_validator
+
+staticmethod-decorators = 
+    staticmethod
